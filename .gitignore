@@ -1,0 +1,46 @@
+# --- Python environment & caches ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Data (torchvision downloads MNIST automatically into ./data) ---
+data/
+
+# --- Secrets / local settings ---
+.env
+.envrc
+.claude/settings.local.json
+
+# --- Model checkpoints ---
+# Checkpoints are kept in the repo so teammates can reuse trained models
+# (t2i_*.pt ~6.5 MB each, t2t_depth_runs/ ~18 small runs).
+# Uncomment to stop tracking them if the repo gets too large:
+# *.pt
+# t2t_depth_runs/
+
+# --- LaTeX build files (for when the report is edited locally) ---
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+
+# --- OS / editor files ---
+.DS_Store
+Thumbs.db
+*~
+*.swp
+.vscode/
+.idea/
