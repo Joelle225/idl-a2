@@ -9,7 +9,7 @@ Working notes for the report. Results from the final training run will be added 
 - [ ] Make the Overleaf project
 - [ ] Draft the report as bullet points for each section I have to write
 - [x] Fill in the results from the 50/50, 100-epoch run (section 8 and the Text2Image row in 6b)
-- [ ] 2.5: run the depth grid (notebook section IV) and fill in section 12
+- [x] 2.5: run the depth grid (notebook section IV) and fill in section 12
 - [ ] 2.5: check with the teammate that their split call matches ours (11.2)
 
 ---
@@ -299,10 +299,75 @@ Notebook: section **IV** (cells after the Text2Image evaluation). Outputs are wr
 - **Resumable:** `run_or_load` saves each finished run to `t2t_depth_runs/t2t_L{layers}_train{pct}_s{seed}.pt` and loads it instead of retraining. An interrupted grid can be restarted without losing finished runs (lesson learnt from the Text2Image runs).
 - **Timing cell:** the most expensive configuration (2 layers, 10% training, because it has the largest test set to evaluate every 100 updates) runs first. It is saved, so the grid doesn't repeat it.
 - **Smoke-tested:** every new cell ran end to end with a 200-update budget before the real runs.
-- **Timing (CPU):** one 2-layer, 10% run (the most expensive configuration): **4.1 min** (measured outside the notebook, peak memory ~2.8 GB including data creation). Full grid: **at most ~73 min** (18 × 4.1); probably ~50–60 min, because 1-layer runs and the larger training splits (smaller test sets to evaluate) are cheaper. Probing all models: ~5–10 min (estimated from ~0.6 s per probe fit).
+- **Timing (CPU):** one 2-layer, 10% run (the most expensive configuration): **4.1 min** (measured outside the notebook, peak memory ~2.8 GB including data creation). Full grid: **at most ~73 min** (18 × 4.1); probably ~50–60 min, because 1-layer runs and the larger training splits (smaller test sets to evaluate) are cheaper. Probing all models (360 logistic-regression fits, CPU only): the first estimate of ~5–10 min (timed on synthetic features) was too low. Real encoder states converge more slowly. Actual time on the 1660 Super machine: **67.5 min** (~11 s per fit).
 
-## 12. Results (2.5): TODO
-- Generalisation table (`t2t_depth_summary.md`): `TODO`
-- Learning curves (`t2t_depth_learning_curves.png`): `TODO`
-- Probe table and figure (`t2t_depth_probes.md`, `.png`): `TODO`
-- 1-layer sanity check against the teammate's 2.2 numbers: `TODO`
+## 12. Results (2.5)
+
+Files: `t2t_depth_summary.md`, `t2t_depth_learning_curves.png`, `t2t_depth_probes.md`, `t2t_depth_probes.png`, and checkpoints in `t2t_depth_runs/`. All values are mean ± std over 3 seeds, 7,900 updates each.
+
+### 12.1 Generalisation
+
+| Train frac | Layers | Train seq acc | Test char acc | Test seq acc | Gap (seq) | Jump step (≥50%) |
+|---|---|---|---|---|---|---|
+| 50% | 1 | 0.992 ± 0.006 | 0.988 ± 0.004 | 0.966 ± 0.010 | 0.025 ± 0.004 | 3733 ± 189 |
+| 50% | 2 | 1.000 ± 0.000 | 0.998 ± 0.000 | **0.994 ± 0.001** | 0.006 ± 0.001 | 3567 ± 125 |
+| 25% | 1 | 0.998 ± 0.001 | 0.968 ± 0.002 | 0.910 ± 0.004 | 0.088 ± 0.004 | 3400 ± 141 |
+| 25% | 2 | 0.998 ± 0.002 | 0.985 ± 0.003 | **0.957 ± 0.007** | 0.041 ± 0.006 | 3667 ± 249 |
+| 10% | 1 | 1.000 ± 0.000 | 0.746 ± 0.006 | 0.359 ± 0.013 | 0.641 ± 0.013 | never |
+| 10% | 2 | 1.000 ± 0.000 | 0.781 ± 0.020 | **0.436 ± 0.051** | 0.564 ± 0.051 | never |
+
+**Findings:**
+- **2 layers generalise better at every split:** test sequence accuracy +2.8 points at 50%, +4.7 at 25% and +7.7 at 10%. Each difference is larger than the seed spread, except at 10%, where the 2-layer spread is ±5.1.
+- **The generalisation gap shrinks with depth:** 2.5 → 0.6 points at 50% and 8.8 → 4.1 at 25%. Both depths reach ~100% on the training set, so the improvement is entirely on unseen queries. The extra layer leads to a solution that transfers better; it doesn't just fit the training set better.
+- **With too little data, depth doesn't rescue the model.** At 10%, both depths memorise: 100% train vs 36–44% test, and neither ever reaches 50%. 2 layers memorise slightly less, but the gap stays huge (56 vs 64 points). Data quantity matters more than depth.
+- **Depth doesn't slow down learning here.** The jump steps overlap (3,400–3,733 updates for both depths, std 125–250). In the learning curves, the 2-layer model is ahead from ~3,500 updates at 50%. At 25% it lags briefly (~3,000–3,700) and then overtakes. At 10%, both curves flatten at ~4,000–5,000 updates, once training accuracy hits 100%: nothing is left to learn from the training set.
+- **Note:** both depths show occasional sharp single-evaluation dips (e.g. 2 layers at 25%, ~5,900 updates). These look like brief training instabilities (Adam at lr 1e-3), not a depth effect.
+
+**Sanity check against the teammate's 2.2 (1 layer, 1 seed):**
+
+| Split | Ours, 1L (3 seeds) | Teammate, 1L |
+|---|---|---|
+| 50% | 0.966 ± 0.010 | 0.979 |
+| 25% | 0.910 ± 0.004 | 0.932 |
+| 10% | 0.359 ± 0.013 | 0.390 |
+
+- Ours are consistently 1–3 points lower but in the same range, with the same pattern: generalises at 50% and 25%, memorises at 10%. Differences in the split call and step-based vs epoch-based stopping would explain this.
+  - *Still to do:* confirm the split call with the teammate (11.2). If they match exactly, their single run was probably on the lucky side of the seed spread.
+- **For the report:** compare 1L vs 2L only *within* our grid, since both come from the same code and the same seeds.
+
+### 12.2 Representation (linear probes)
+
+Probe accuracy on the final hidden state; chance ≈ 0.10–0.15 for digits and 0.5 for operator/sign. **50% split** (the other splits show the same pattern, see `t2t_depth_probes.md`):
+
+| Target | 1L untrained | 1L trained | 2L untrained (top) | 2L trained, layer 1 | **2L trained, layer 2 (→ decoder)** |
+|---|---|---|---|---|---|
+| operator | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| a: tens | 0.795 | 0.984 | 0.998 | 0.928 | 0.969 |
+| a: units | 0.803 | 0.968 | 0.817 | 0.922 | 0.906 |
+| b: tens | 0.936 | 0.979 | 0.949 | 0.981 | 0.924 |
+| b: units | 1.000 | 0.976 | 1.000 | 0.996 | **0.803** |
+| answer: sign | 0.946 | 0.999 | 0.966 | 0.997 | 1.000 |
+| answer: tens | 0.143 | 0.579 | 0.143 | 0.403 | **0.885** |
+| answer: units | 0.108 | 0.391 | 0.105 | 0.280 | **0.872** |
+
+(std over seeds ≤ 0.021 everywhere in this table)
+
+**Findings:**
+- **Untrained baselines are high for input facts:** the operator and *b*'s units digit (the last character) are 100% readable from a *random* LSTM, and *a*'s tens digit reaches 0.80–1.00. So input-fact accuracy says little on its own; the **answer digits** are the informative targets. Untrained encoders are at chance for those (0.11–0.15), so the probes don't "solve" the arithmetic themselves.
+- **The 1-layer context vector mostly stores the inputs** (all digits ≥ 0.97) and has only **partially computed** the answer (tens 0.58, units 0.39, well above chance but far from perfect). So the 1-layer model leaves much of the arithmetic to the decoder.
+- **The 2-layer model divides the work between its layers:**
+  - **Layer 1 reads the input:** input facts are high (0.92–1.00), and answer digits are *lower* than in the 1-layer model (0.40 / 0.28).
+  - **Layer 2 computes the answer:** answer tens and units digits are linearly readable at **0.885 / 0.872**, while raw input facts *drop* (*b*'s units digit 1.00 → 0.80). The top layer trades raw input information for the computed result.
+  - The context vector the decoder receives is therefore much closer to "the answer" than "the question".
+- **The units digit gains the most:** 0.39 (1L) → 0.87 (2L, layer 2) at 50%. This is the hardest digit in every model so far: Text2Text errors off by 1, and the Text2Image last-digit blob. Depth gives the encoder a stage to compute it.
+- **The representation predicts generalisation:** at 10%, layer 2's answer units digit is only **0.477 ± 0.052** and answer tens 0.677, and the 1-layer model reaches 0.25 / 0.47. The memorising models have computed much less of the answer, which matches their low test accuracy. The 2-layer model's larger seed spread here (±0.052) matches its larger spread in test accuracy (±0.051).
+
+### 12.3 Interpretation for the report
+- **Main message:** a second encoder layer improves generalisation (more at smaller training sets) without slowing down learning. The probes suggest why: layer 2 turns the stored input digits into an explicit representation of the answer, including the hard units digit. The decoder then only needs to read the answer out.
+- **Limits:**
+  - **Depth and size are confounded:** +526k parameters (+65%), so the gain could partly come from capacity. A width-matched 1-layer control is the obvious next experiment.
+  - **Only 3 seeds**, and one training budget.
+  - **Linear probes only show linearly readable information:** the 1-layer model may store more of the answer non-linearly.
+  - **Probes at 10%** use test queries of a memorising model, so the representation there is partly memorised, not computed.
+- **Link to Text2Image (2.4):** our Text2Image model uses the 1-layer encoder, and its last digit was its weakest position. A 2-layer encoder there is a natural follow-up: the probes suggest it would give the image decoder a context vector in which the units digit is already explicit. This is untested; present it as a hypothesis only.
+- **Practical:** probing took 67.5 min (logistic regression on CPU). If it's rerun, fit fewer probes or use a GPU-based linear probe.

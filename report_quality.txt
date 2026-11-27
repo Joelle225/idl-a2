@@ -1,0 +1,35 @@
+Assignment 2
+
+Deadline: see Brightspace assignment.
+
+Grading:
+
+General Scientific & Report Quality (3.75 points)
+
+    Clarity & Readability: Is the report structured logically with a coherent narrative? Can the methodology and reasoning be easily followed?
+    Completeness: Are all parts of the assignment thoroughly addressed?
+    Experimental Validity & Rigor: Are experiments designed properly? Do training, validation, and evaluation procedures follow sound machine learning practices (e.g., proper data splitting, no data leakage)?
+    Critical Reflection: Are your claims and conclusions strictly grounded in empirical results? Do you provide insightful analysis of why certain approaches succeeded or failed?
+    Technical Presentation: Professional formatting, clean tables, informative captions, and readable, properly labeled figures.
+
+Task 1: Generative Models (VAEs & GANs) (2.5 points)
+
+    Theoretical Fundamentals: Clear, accurate explanation of the working principles and foundational mechanics of both VAEs and GANs.
+    Dataset Selection & Description: Clear description and characterization of your chosen custom dataset.
+    Implementation & Retraining: Successful adaptation and training of both VAE and GAN architectures on the chosen dataset, including documented attempts to tune and stabilize training.
+    Latent Space Exploration: Thoughtful visualization and analysis of the latent space representation and how it maps to output generations (e.g., interpolation, sampling, or manifold visualization).
+
+Note on Visual Quality: Given compute and capacity constraints and differing dataset complexities, grading focuses primarily on training dynamics, methodology, and latent space analysis, not purely on photorealistic visual perfection.
+Task 2: Recurrent & Multi-Modal Models (3.75 points)
+
+    Text-to-Text Modeling & Data Splits:
+        Systematic evaluation across different training/validation splits, supported by clear training curves or summary tables.
+        -In-depth qualitative error analysis: visualizing, categorizing, and interpreting the specific mistakes the network makes.
+    Image-to-Text & Text-to-Image:
+        Successful implementation and training of both cross-modal directions.
+        Critical reflection on performance discrepancies across modalities (e.g., analyzing why performance shifts when querying with images vs. text).
+        Analysis of generated outputs, including thoughtful discussion of visual characteristics, artifacts, and theoretical limitations of the decoder architecture.
+    Architectural Exploration & Error Dynamics:
+        Exploring architectural enhancements (e.g., increased depth, recurrent cell variants, or regularization).
+        Investigating whether and how architectural modifications mitigate specific failure modes observed in the baseline model.
+        (Bonus potential) Developing innovative or quantitative approaches to evaluate generated outputs.
