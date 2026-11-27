@@ -1,0 +1,236 @@
+% =====================================================================
+%  Task 2.4 (Text-to-Image) and 2.5 (Multi-layer encoder): OUTLINE
+%  Bullet points = what to discuss; replace with prose.
+%  Budget: aim for 2 pages total (hard max 3) -> ~1 page per subsection.
+%  Numbers in the tables are final (sources in comments); captions are drafts.
+%
+%  Standalone for now so it compiles on its own. To merge into the full
+%  report: copy everything between \begin{document} and \end{document}
+%  (and the \note macro + packages) into the main .tex.
+% =====================================================================
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage[hidelinks]{hyperref}
+\setlist{nosep,leftmargin=*}
+
+% Visible writing notes; redefine as \newcommand{\note}[1]{} to hide them all.
+\newcommand{\note}[1]{\textcolor{blue}{\small[#1]}}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+\subsection*{2.4 Text-to-Image Model}
+\note{Budget $\approx$ 1 page: 1 figure + 1 table + $\sim$4 short paragraphs.
+Rubric: implementation, generated samples, visual characteristics/artefacts,
+theoretical limits of the decoder, cross-modal reflection; bonus for the
+quantitative evaluation of generated outputs.}
+
+\paragraph{Architecture and training.}
+\begin{itemize}
+  \item Same encoder--decoder as Text2Text (encoder LSTM $\rightarrow$ context repeated
+        3$\times$ $\rightarrow$ decoder LSTM, hidden 256); only the output head changes.
+  \item Image head, shared over the 3 time steps: Linear $256\!\rightarrow\!64{\times}7{\times}7$,
+        then two \texttt{ConvTranspose2d} (k=4, s=2, p=1): $7\!\rightarrow\!14\!\rightarrow\!28$.
+        1.64M parameters, $\sim$49\% of them in the Linear layer.
+  \item Loss: per-pixel BCE on logits (targets in $[0,1]$). Adam $10^{-3}$, batch 128.
+  \item Runs: 50/50 split, 100 epochs and 80/20, 63 epochs, both $\approx$7,900 updates,
+        to match the 2.2/2.3 equal-updates protocol.
+  \note{One sentence on why equal updates, or refer back to 2.2.}
+\end{itemize}
+
+\paragraph{Evaluation: the checker CNN (bonus item).}
+\begin{itemize}
+  \item Why: pixel BCE can't tell whether the \emph{right} digit was drawn, because the
+        targets are random MNIST samples.
+  \item Method: a small CNN trained on \emph{real} answer-character images of the training
+        split only (no test leakage) reads every generated character; report character
+        and sequence accuracy, like Text2Text.
+  \item Validity: 98.0--98.6\% on real test images $\Rightarrow$ ceiling on the metric.
+        Spread: $\pm$0.8 points over checker seeds, but $\sim$4 points when retrained on a
+        different random image set (93.1 vs 89.2\% for the same weights).
+        $\Rightarrow$ compare runs with one consistent checker (Table~\ref{tab:t2i}).
+  \item Limits: proxy for recognisability, not quality/diversity; blurry images are
+        out of distribution for the checker.
+\end{itemize}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lccccccc}
+\toprule
+Split, epochs & Updates & Min test BCE (ep.) & Test char & Test seq & Units digit & Train seq & Gap \\
+\midrule
+50/50, 100 & 7,900 & 0.168 (60) & 91.7 & 76.6 & 82.4 & 90.8 & 14.2 \\
+80/20, 63  & 7,875 & 0.161 (44) & 96.3 & 89.2 & 92.5 & 91.7 & 2.5 \\
+\bottomrule
+\end{tabular}
+\caption{\note{draft} Text-to-Image results (\%), read out by the checker CNN; mean over
+3 checker seeds (std $\le$1.3). The notebook's own evaluation of the 80/20 run gave
+97.7 / 93.1 (char / seq).}
+\label{tab:t2i}
+% Source: t2i_eval_both_runs_consistent.txt; BCE from the checkpoints' histories.
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.42\linewidth]{gen-sequences-8020split63e.png}
+\hspace{0.03\linewidth}
+\includegraphics[width=0.42\linewidth]{gen-sequences-8020split.png}
+\caption{\note{draft} Generated answers (left column of each panel) vs.\ a random ground truth.
+Left: 80/20, 63 epochs (final). Right: 20 epochs: sign, length and leading `1' are correct,
+digits are blurry averages.}
+\label{fig:t2i}
+\note{Space saver: crop each grid to 4--5 rows, or use only the final grid and describe the
+20-epoch one in words.}
+\end{figure}
+
+\paragraph{Generated outputs: what they look like and why.}
+\begin{itemize}
+  \item Learned in order: structure first (sign, length/blank padding, leading `1'), then
+        digit identity. The last digit takes longest (20-epoch grid: identical blob in every row).
+  \item Final model: digits recognisable and mostly correct, but \emph{soft/blurry} with
+        no style variation; the same query always gives the same image.
+  \item \textbf{Theoretical limitation:} the target is a random handwriting sample, so for a
+        deterministic decoder the BCE (or MSE) optimum is the pixel-wise \emph{mean} over
+        all handwritten versions $\Rightarrow$ blur is built in, not a bug. Under uncertainty
+        the optimum is a mix of several candidate digits' average shapes $\Rightarrow$ ``blob''.
+  \item Remedy (not done, 1 sentence): stochastic decoder (cVAE/GAN) or fixed digit templates.
+\end{itemize}
+
+\paragraph{Training dynamics and data split.}
+\begin{itemize}
+  \item 50/50: test BCE minimum at epoch 60, then rises (overfitting); train/test gap 14 points.
+  \item 80/20 with the same number of updates: gap only 2.5 points, +12.6 points sequence
+        accuracy, units digit 82 $\rightarrow$ 92\%. More distinct queries $\Rightarrow$ less
+        memorisation, mirroring the Text2Text split results (2.2).
+  \item Rising test BCE $\neq$ worse digits: sharper strokes are penalised against random targets
+        $\Rightarrow$ BCE is a poor model-selection criterion here (supports the checker metric).
+  \note{Only final-epoch weights were saved, so the accuracy at the BCE minimum is unknown:
+        say so.}
+\end{itemize}
+
+\paragraph{Cross-modal reflection.} \note{coordinate with 2.3 author: avoid repeating; 3--4 lines}
+\begin{itemize}
+  \item 50/50, equal updates: Text2Text 97.9 $>$ Text2Image 76.6--78.2 $>$ Image2Text 69.2\%
+        (sequence accuracy).
+  \item The arithmetic core (identical LSTMs) is the same; the image side is the bottleneck
+        in both directions: \emph{reading} digits (2.3, CNN only learns digits through the
+        final answer) vs.\ \emph{drawing} them (2.4, weak pixel-loss signal, random targets).
+  \item Caveat: Text2Image is scored through the checker (ceiling $\approx$93--94\%
+        sequence accuracy), the others by exact match $\Rightarrow$ not strictly comparable.
+\end{itemize}
+
+\paragraph{Rigour/limitations (1--2 lines).}
+\begin{itemize}
+  \item No separate validation set: test loss was monitored (not used for early stopping),
+        and the 80/20 setting was chosen \emph{after} seeing the 50/50 results
+        $\Rightarrow$ state this honestly.
+  \item No fixed random seeds for the data/model in 2.4 $\Rightarrow$ single run per setting.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection*{2.5 Multi-Layer Encoder}
+\note{Budget $\approx$ 1 page: 1 table + 1 figure (or 2 tables) + $\sim$4 short paragraphs.
+Rubric: architectural enhancement; does it \emph{mitigate the baseline's failure modes}?
+Link explicitly to the failure modes found in 2.2.}
+
+\paragraph{Setup.}
+\begin{itemize}
+  \item Text2Text with \texttt{num\_layers=2} in the encoder only; the decoder gets the top
+        layer's final state \texttt{h\_n[-1]}. Layer 2 reads layer 1's hidden-state sequence.
+  \item Grid: depth \{1, 2\} $\times$ train fraction \{50, 25, 10\%\} $\times$ 3 seeds, 7,900
+        updates each, fixed split (\texttt{random\_state=42}), same protocol as 2.2.
+  \item Why rerun 1 layer: seeds (learning ``jumps'' at a seed-dependent step), identical
+        code, and trained weights for the probes.
+  \item 1-layer sanity check vs.\ 2.2: 96.6 / 91.0 / 35.9 vs.\ 97.9 / 93.2 / 39.0\% (1 seed)
+        $\Rightarrow$ consistent. \note{confirm split call with teammate}
+\end{itemize}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{llcccc}
+\toprule
+Train & Layers & Train seq & Test seq & Gap & Jump step \\
+\midrule
+50\% & 1 & 99.2 $\pm$ 0.6 & 96.6 $\pm$ 1.0 & 2.5 & 3733 $\pm$ 189 \\
+     & 2 & 100.0 $\pm$ 0.0 & \textbf{99.4} $\pm$ 0.1 & 0.6 & 3567 $\pm$ 125 \\
+25\% & 1 & 99.8 $\pm$ 0.1 & 91.0 $\pm$ 0.4 & 8.8 & 3400 $\pm$ 141 \\
+     & 2 & 99.8 $\pm$ 0.2 & \textbf{95.7} $\pm$ 0.7 & 4.1 & 3667 $\pm$ 249 \\
+10\% & 1 & 100.0 $\pm$ 0.0 & 35.9 $\pm$ 1.3 & 64.1 & never \\
+     & 2 & 100.0 $\pm$ 0.0 & \textbf{43.6} $\pm$ 5.1 & 56.4 & never \\
+\bottomrule
+\end{tabular}
+\caption{\note{draft} Encoder depth vs.\ generalisation (sequence accuracy, \%; mean $\pm$ std
+over 3 seeds). Jump step: first update with test sequence accuracy $\ge$50\%.}
+\label{tab:depth}
+% Source: t2t_depth_summary.md
+\end{table}
+
+\paragraph{Generalisation.}
+\begin{itemize}
+  \item 2 layers better at every split: +2.8 / +4.7 / +7.7 points; gap halves at 50\% and 25\%.
+  \item Both reach $\sim$100\% train $\Rightarrow$ gain is purely on unseen queries.
+  \item 10\%: both still memorise $\Rightarrow$ depth does not replace data.
+  \item No slower start: jump steps overlap (Fig.~\ref{fig:curves}).
+  \item Caveat: +526k parameters (+65\%) $\Rightarrow$ depth and capacity are confounded
+        (no width-matched control).
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{t2t_depth_learning_curves.png}
+\caption{\note{draft} Test sequence accuracy during training (mean over 3 seeds, shaded: min--max).}
+\label{fig:curves}
+\note{Space saver: could drop this figure and keep only the jump-step column.}
+\end{figure}
+
+\paragraph{Representation: linear probes.}
+\begin{itemize}
+  \item Method (2--3 lines): freeze the encoder, take the final hidden state per layer for
+        5,000 test queries, logistic-regression probe (fit on half, score on the other half).
+        Linear $\Rightarrow$ can't compute the answer itself. Untrained encoders as a baseline.
+  \item Baseline caveat: input facts are readable even from \emph{random} LSTMs (last
+        character 100\%) $\Rightarrow$ the answer digits are the informative targets
+        (untrained: chance).
+  \item Key result (Table~\ref{tab:probe}): 1 layer stores the inputs, answer only partially
+        computed; in 2 layers, \textbf{layer 1 reads, layer 2 computes} (answer digits
+        0.87--0.89, raw input info drops).
+  \item Representation tracks generalisation: at 10\%, layer-2 answer units digit only 0.48.
+  \item Limit: only linearly readable information; one probe per target.
+\end{itemize}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lcccc}
+\toprule
+Probe target (50\% split) & 1L untrained & 1L trained & 2L trained, layer 1 & 2L trained, layer 2 \\
+\midrule
+$b$: units digit (input)   & 1.00 & 0.98 & 1.00 & 0.80 \\
+answer: tens digit         & 0.14 & 0.58 & 0.40 & \textbf{0.89} \\
+answer: units digit        & 0.11 & 0.39 & 0.28 & \textbf{0.87} \\
+\bottomrule
+\end{tabular}
+\caption{\note{draft} Linear-probe accuracy on the encoder's final hidden state (mean over 3 seeds,
+std $\le$0.02). Chance $\approx$0.1 for digits. Full table: notebook / \texttt{t2t\_depth\_probes.md}.}
+\label{tab:probe}
+% Source: t2t_depth_probes.md (50% split)
+\end{table}
+
+\paragraph{Does depth mitigate the baseline's failure modes?} \note{the rubric's key question}
+\begin{itemize}
+  \item Baseline failure modes (2.2): wrong answers mostly off by exactly 1 or 10 (one digit);
+        subtraction harder than addition; memorisation at 10\%.
+  \item Units digit: explicitly computed only with 2 layers (probe 0.39 $\rightarrow$ 0.87)
+        $\Rightarrow$ mechanism for fewer one-digit errors.
+        \note{TODO: back this with numbers: error categories (off by 1 / 10 / other) and
+        add vs.\ sub accuracy for 1L vs.\ 2L, computed from the saved checkpoints.}
+  \item Memorisation: reduced (gap 64 $\rightarrow$ 56) but not solved.
+  \item Link to 2.4 (1 sentence, hypothesis): the Text2Image last-digit weakness might
+        benefit from the same 2-layer encoder; untested.
+\end{itemize}
+
+\end{document}
