@@ -1,0 +1,11 @@
+Sample readouts of generated answers:
+Query: '53+25' | Generated reads as: '1  ' | True: '78 ' [✗]
+Query: '10-20' | Generated reads as: '-1 ' | True: '-10' [✗]
+Query: '43+34' | Generated reads as: '7  ' | True: '77 ' [✗]
+Query: '5+57 ' | Generated reads as: '   ' | True: '62 ' [✗]
+Query: '69+51' | Generated reads as: '11 ' | True: '120' [✗]
+Query: '59-81' | Generated reads as: '-2 ' | True: '-22' [✗]
+Query: '55+36' | Generated reads as: '9  ' | True: '91 ' [✗]
+Query: '15+1 ' | Generated reads as: '11 ' | True: '16 ' [✗]
+Query: '98-85' | Generated reads as: '11 ' | True: '13 ' [✗]
+Query: '40-57' | Generated reads as: '-1 ' | True: '-17' [✗]

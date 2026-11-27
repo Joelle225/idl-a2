@@ -1,0 +1,37 @@
+Consistent evaluation of both Text2Image checkpoints (t2i_5050_100ep.pt, t2i_8020_63ep.pt)
+- ONE regenerated dataset (same queries, labels, splits; new random MNIST answer images)
+- checker CNN (3 epochs) trained on each run's own training split, as in the notebook
+- repeated with 3 checker seeds (torch.manual_seed 0/1/2); values are mean ± std over seeds, in %
+- char = character acc, seq = full-answer acc, digits = digit positions only, units = last digit,
+  add/sub = seq acc by operator, train_* = same metrics on generated TRAIN images, posN = per-position acc
+Note: the notebook's own evaluation of the 80/20 run (different dataset instance + checker) gave
+char 97.68% / seq 93.12% (checker on real: 98.62%); this file's 80/20 numbers are ~4 pts lower in seq.
+Use THIS file when comparing the two runs, the notebook number as the run's own reported result.
+
+=== t2i_5050_100ep  (3 checker seeds, mean ± std) ===
+checker on real test images, char acc: 98.04%
+  char      : 91.74 ± 0.30  (seeds: 91.33, 92.05, 91.83)
+  seq       : 76.60 ± 0.75  (seeds: 75.62, 77.44, 76.74)
+  digits    : 88.55 ± 0.42  (seeds: 87.98, 88.98, 88.67)
+  units     : 82.39 ± 0.44  (seeds: 81.85, 82.92, 82.41)
+  add       : 81.55 ± 0.79  (seeds: 80.44, 82.21, 82.01)
+  sub       : 71.57 ± 0.78  (seeds: 70.72, 72.60, 71.39)
+  train_char: 96.86 ± 0.27  (seeds: 96.51, 96.88, 97.18)
+  train_seq : 90.79 ± 0.74  (seeds: 89.87, 90.81, 91.68)
+  pos1      : 91.85 ± 0.46  (seeds: 91.24, 92.34, 91.96)
+  pos2      : 89.51 ± 0.32  (seeds: 89.08, 89.83, 89.62)
+  pos3      : 93.86 ± 0.14  (seeds: 93.67, 93.99, 93.91)
+
+=== t2i_8020_63ep  (3 checker seeds, mean ± std) ===
+checker on real test images, char acc: 98.22%
+  char      : 96.28 ± 0.25  (seeds: 96.03, 96.63, 96.20)
+  seq       : 89.15 ± 0.80  (seeds: 88.38, 90.25, 88.82)
+  digits    : 94.82 ± 0.35  (seeds: 94.46, 95.30, 94.71)
+  units     : 92.48 ± 0.48  (seeds: 91.83, 92.95, 92.65)
+  add       : 93.63 ± 0.49  (seeds: 93.63, 94.23, 93.03)
+  sub       : 84.70 ± 1.28  (seeds: 83.15, 86.29, 84.65)
+  train_char: 97.18 ± 0.19  (seeds: 96.91, 97.32, 97.30)
+  train_seq : 91.66 ± 0.55  (seeds: 90.89, 92.12, 91.97)
+  pos1      : 94.63 ± 0.50  (seeds: 94.00, 95.23, 94.67)
+  pos2      : 95.59 ± 0.34  (seeds: 95.40, 96.07, 95.30)
+  pos3      : 98.63 ± 0.04  (seeds: 98.68, 98.58, 98.62)

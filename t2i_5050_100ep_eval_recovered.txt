@@ -1,0 +1,28 @@
+Text2Image, 50/50 split (random_state=42), 100 epochs = 7,900 updates, CPU (18:05 training time)
+Recovered evaluation: weights loaded from t2i_5050_100ep.pt. The dataset was regenerated
+(same queries, labels and split; new random MNIST answer images) and the checker CNN was retrained (3 epochs).
+
+Loss history (from checkpoint):
+  final train BCE 0.1306 | final test BCE 0.1986 | min test BCE 0.1677 at epoch 60
+
+Helper classifier on real test images  - char acc: 97.80%
+  per position (real): pos1 97.57% | pos2 97.21% | pos3 98.62%
+
+Generated TEST images  - char acc: 92.36% - sequence acc: 78.19%
+  per position: pos1 92.66% | pos2 90.01% | pos3 94.41%
+  digits-only char acc: 89.41%
+  units (last) digit acc: 83.34%   (read as blank: 0.21%)
+  sequence acc: addition 83.73% | subtraction 72.55%
+Generated TRAIN images - char acc: 97.55% - sequence acc: 92.75%
+
+Sample readouts of generated answers:
+Query: '53+25' | Generated reads as: '78 ' | True: '78 ' [✓]
+Query: '10-20' | Generated reads as: '-10' | True: '-10' [✓]
+Query: '43+34' | Generated reads as: '77 ' | True: '77 ' [✓]
+Query: '5+57 ' | Generated reads as: '62 ' | True: '62 ' [✓]
+Query: '69+51' | Generated reads as: '120' | True: '120' [✓]
+Query: '59-81' | Generated reads as: '-22' | True: '-22' [✓]
+Query: '55+36' | Generated reads as: '91 ' | True: '91 ' [✓]
+Query: '15+1 ' | Generated reads as: '14 ' | True: '16 ' [✗]
+Query: '98-85' | Generated reads as: '19 ' | True: '13 ' [✗]
+Query: '40-57' | Generated reads as: '-17' | True: '-17' [✓]

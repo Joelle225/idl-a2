@@ -1,0 +1,34 @@
+Helper classifier on real test images  - char acc: 98.62%
+Generated test images - char acc: 97.68% - sequence acc: 93.12%
+
+Sample readouts of generated answers:
+Query: '53+25' | Generated reads as: '78 ' | True: '78 ' [✓]
+Query: '10-20' | Generated reads as: '-10' | True: '-10' [✓]
+Query: '43+34' | Generated reads as: '77 ' | True: '77 ' [✓]
+Query: '5+57 ' | Generated reads as: '62 ' | True: '62 ' [✓]
+Query: '69+51' | Generated reads as: '120' | True: '120' [✓]
+Query: '59-81' | Generated reads as: '-22' | True: '-22' [✓]
+Query: '55+36' | Generated reads as: '91 ' | True: '91 ' [✓]
+Query: '15+1 ' | Generated reads as: '16 ' | True: '16 ' [✓]
+Query: '98-85' | Generated reads as: '13 ' | True: '13 ' [✓]
+Query: '40-57' | Generated reads as: '-17' | True: '-17' [✓]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
