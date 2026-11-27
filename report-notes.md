@@ -9,6 +9,8 @@ Working notes for the report. Results from the final training run will be added 
 - [ ] Make the Overleaf project
 - [ ] Draft the report as bullet points for each section I have to write
 - [x] Fill in the results from the 50/50, 100-epoch run (section 8 and the Text2Image row in 6b)
+- [ ] 2.5: run the depth grid (notebook section IV) and fill in section 12
+- [ ] 2.5: check with the teammate that their split call matches ours (11.2)
 
 ---
 
@@ -218,3 +220,89 @@ Both checkpoints were scored on one regenerated dataset, with the checker traine
   - Over the checker's random seed alone, the spread is only ±0.8 points. So the larger variation comes from which handwriting samples the checker was trained on.
   - **In the report:** give the notebook number as the result, and use the consistent evaluation for comparing runs. Mention the ~4-point uncertainty of the metric.
 - **Comparison with the teammate is not 1:1:** our best run uses an 80/20 split, theirs 50/50. Our 50/50 run (76.6–78.2%) is the like-for-like comparison with Text2Text 97.9% and Image2Text 69.2%. An 80/20 Text2Text run would be needed to compare our best model fairly.
+
+---
+
+# Part 2.5: Multi-layer architectures (stacked LSTM encoder)
+
+Assignment text: *"Experiment with stacking multiple recurrent layers (num_layers=2 in nn.LSTM) in the encoder and examine how depth impacts representation learning and generalization."*
+
+Notebook: section **IV** (cells after the Text2Image evaluation). Outputs are written to the project folder:
+- `t2t_depth_runs/`: one checkpoint per run (weights, learning curve, final metrics, config)
+- `t2t_depth_summary.md`: generalisation table
+- `t2t_depth_learning_curves.png`: learning curves
+- `t2t_depth_probes.md` and `t2t_depth_probes.png`: probe results
+
+## 11. Experiment design and the reasons behind each choice
+
+### 11.1 Model: Text2Text with a stacked encoder (`Text2TextDeepRNN`)
+- **Which model:** Text2Text, not Text2Image or Image2Text.
+  - It is cheap to train and scored **exactly** (no checker CNN with its ~4-point uncertainty, see section 10).
+  - The teammate's 2.2 results give 1-layer reference numbers with the same protocol.
+  - In Image2Text, the CNN's digit reading is the bottleneck (2.3), so an encoder-depth effect would be hidden.
+- **Only the encoder changes:** `nn.LSTM(..., num_layers=L)`. The decoder (1-layer LSTM), output layer, hidden size (256) and optimiser are identical. With `L=1` the model is exactly the starter `Text2TextRNN` (807,181 parameters).
+- **How stacking works:** layer 1 reads the one-hot characters. Layer 2 reads the **sequence of layer-1 hidden states** (all 5 time steps), not the characters. Each extra layer adds another processing stage between reading the query and producing the context vector.
+- **Only the top layer feeds the decoder:** with `num_layers=2`, `h_n` has shape `(2, B, 256)`, with one final state per layer. The decoder gets **only the top layer's state** `h_n[-1]` (this is the standard choice). The starter code's `h_n.permute(1, 0, 2)` would give `(B, 2, 256)` and after `repeat` a 6-step decoder input, which crashes the loss on a shape mismatch. That's why the forward pass was rewritten. The cell state `c_n` is not passed on, same as the starter model.
+- **No dropout between layers** (`dropout=0`, PyTorch's default). `nn.LSTM`'s `dropout` only acts *between* stacked layers, so turning it on would change two things at once (depth and regularisation). It could be a follow-up experiment.
+
+### 11.2 Training protocol (matches 2.2/2.3)
+- **Same number of weight updates for every run: 7,900**, the teammate's protocol. With a fixed number of epochs, smaller training sets would get fewer updates; the teammate showed this distorts results (25% split: 12% vs 93% test sequence accuracy).
+  - Implemented as a loop over **steps** that stops at exactly 7,900, rather than a number of epochs. The teammate used whole epochs (e.g. 198 epochs at 25% = 7,920 updates). The difference is under one epoch.
+- Adam, lr 1e-3, batch 128, cross-entropy over the 3 output characters, as in the starter code.
+- **Train/test split:** `train_test_split(all_idx, test_size=1-train_frac, random_state=42)`. The split is **the same for every seed and depth**, so models are always compared on identical test queries.
+  - **Check with the teammate** that this is the same call they used. If so, our 1-layer numbers should land close to theirs (50%: 0.979, 25%: 0.932, 10%: 0.390), which is a useful sanity check.
+
+### 11.3 Grid: depth {1, 2} × training fraction {50, 25, 10%} × 3 seeds = 18 runs
+- **Why rerun 1-layer instead of reusing the teammate's numbers:**
+  1. **Seeds.** The teammate has one run per setting, and learning "stays low, then jumps" at a seed-dependent moment. A single run can't separate a depth effect from luck.
+  2. **The trained weights** are needed for the probes (11.5).
+  3. **Identical code**, so `num_layers` is the only difference.
+- **Seeds 0, 1, 2** control the weight initialisation and the order of training batches (`torch.manual_seed`, a seeded `DataLoader` generator). The split stays fixed (`random_state=42`).
+- **Why these training fractions:** the teammate found 50% and 25% **generalise** (98% / 93%) while 10% **memorises** (39%). Depth is most likely to matter at 10%: an extra layer might help find the arithmetic rule, or make memorising even easier.
+- **Not done (time):** 3 layers, and a wider 1-layer control with matched parameters (see 11.6).
+
+### 11.4 Generalisation metrics
+- Final **train and test** character accuracy and full-answer (sequence) accuracy.
+- **Generalisation gap** = train − test sequence accuracy. This is the memorisation measure.
+- **Learning curve:** test sequence accuracy logged every 100 updates (79 points per run), plotted as mean over seeds with the min–max range shaded.
+- **Jump step:** the first logged update at which test sequence accuracy reaches **50%**. This measures *when* the model starts to really solve the task. Deeper LSTMs are often slower to get going, and this shows that. "Never" means the run didn't reach 50% within 7,900 updates (expected at 10%).
+- Reported as **mean ± std over 3 seeds**.
+
+### 11.5 Representation metrics: linear probes
+- **Question:** what does the encoder's final hidden state (the context vector) contain, and does depth change it?
+- **Method:**
+  1. For each trained model, collect the **final hidden state of each encoder layer** for 5,000 *test* queries of that run's split. Test queries avoid states the model memorised.
+  2. Train a **logistic-regression probe** (standardised features, sklearn) on half of them and measure its accuracy on the other half (stratified split, `random_state=0`).
+- **Why a linear probe:** it can only read information that's already there in a simple form. It can't do the arithmetic itself, the way a bigger network could.
+- **Probe targets (8):**
+  - *Input facts:* operator; tens and units digit of *a*; tens and units digit of *b*.
+  - *Computed facts:* answer sign; answer tens digit; answer units digit. For |answer| ≥ 100, the tens digit is (|ans| // 10) mod 10.
+- **Layers probed:**
+  - 1-layer model: layer 1 (= the context vector).
+  - 2-layer model: layer 1 **and** layer 2. Only layer 2 is fed to the decoder; layer 1 shows what the first stage computes.
+- **Baseline: untrained (randomly initialised) encoders** of both depths, top layer only. An LSTM's final state already reflects the *last* characters it read even without training, so some facts are readable without any learning. Only accuracy **above** this baseline counts as learned.
+  - The smoke test showed this clearly: *b*'s units digit, the last character, is ~100% readable from an untrained encoder.
+- **Chance levels:** 50% for operator and sign; ~10% for digits. The class distributions aren't perfectly uniform; e.g. the answer tens digit is skewed, so compare against the untrained baseline rather than exactly 10%.
+- **How to read the results:**
+  - If, in trained models, **computed facts** (answer digits) become readable above the baseline, the encoder already does part of the arithmetic.
+  - If **only input facts** are readable, the encoder mostly stores the query and leaves the arithmetic to the decoder.
+  - Compare 1-layer vs 2-layer (layer 2), and layer 1 vs layer 2 within the 2-layer model.
+
+### 11.6 Limitations and caveats to mention
+- **Depth and size are confounded:** the second encoder layer adds **526,336 parameters** (807,181 → 1,333,517, +65%). Any effect could come from the extra capacity, not depth as such. A matched control would be a 1-layer encoder with a larger hidden size (~360). But that also changes the decoder's input size, so it was left out for time.
+- **One fixed training budget** (7,900 updates). A deeper model that starts learning later might catch up with more updates. The learning curves show whether it was still improving at the end.
+- **3 seeds** give a rough spread, not a significance test.
+- **Probe results depend on the probe:** a linear probe measures what is *linearly* readable. Information stored non-linearly would be missed. The probes use 5,000 test queries of each run's own split, so the probe data differs between splits; compare **within** a split.
+- Only the final hidden state `h` is probed, not the cell state `c` or the states at earlier time steps.
+
+### 11.7 Implementation details
+- **Resumable:** `run_or_load` saves each finished run to `t2t_depth_runs/t2t_L{layers}_train{pct}_s{seed}.pt` and loads it instead of retraining. An interrupted grid can be restarted without losing finished runs (lesson learnt from the Text2Image runs).
+- **Timing cell:** the most expensive configuration (2 layers, 10% training, because it has the largest test set to evaluate every 100 updates) runs first. It is saved, so the grid doesn't repeat it.
+- **Smoke-tested:** every new cell ran end to end with a 200-update budget before the real runs.
+- **Timing (CPU):** one 2-layer, 10% run (the most expensive configuration): **4.1 min** (measured outside the notebook, peak memory ~2.8 GB including data creation). Full grid: **at most ~73 min** (18 × 4.1); probably ~50–60 min, because 1-layer runs and the larger training splits (smaller test sets to evaluate) are cheaper. Probing all models: ~5–10 min (estimated from ~0.6 s per probe fit).
+
+## 12. Results (2.5): TODO
+- Generalisation table (`t2t_depth_summary.md`): `TODO`
+- Learning curves (`t2t_depth_learning_curves.png`): `TODO`
+- Probe table and figure (`t2t_depth_probes.md`, `.png`): `TODO`
+- 1-layer sanity check against the teammate's 2.2 numbers: `TODO`
